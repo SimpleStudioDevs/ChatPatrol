@@ -2,6 +2,8 @@ package com.jamplifier;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.Objects;
+
 public class ChatPatrol extends JavaPlugin {
 
     @Override
@@ -11,7 +13,7 @@ public class ChatPatrol extends JavaPlugin {
 
         // Register events and commands
         getServer().getPluginManager().registerEvents(new ChatListener(this), this);
-        this.getCommand("chatpatrol").setExecutor(new ChatPatrolCommand(this));
+        Objects.requireNonNull(this.getCommand("chatpatrol")).setExecutor(new ChatPatrolCommand(this));
 
         getLogger().info("ChatPatrol 1.3 Plugin Enabled!");
     }

@@ -1,5 +1,9 @@
 package com.jamplifier;
 
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -7,11 +11,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.inventory.AnvilInventory;
 import org.bukkit.inventory.ItemStack;
 
-import net.md_5.bungee.api.ChatColor;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -19,6 +21,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 public class ChatListener implements Listener {
@@ -32,9 +35,9 @@ public class ChatListener implements Listener {
     }
 
     @EventHandler
-    public void onPlayerChat(AsyncPlayerChatEvent event) {
+    public void onPlayerChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
-        String originalMessage = event.getMessage(); // Keep the original message
+        String originalMessage = PlainTextComponentSerializer.plainText().serialize(event.message());// Keep the original message
         String message = originalMessage.toLowerCase(); // Lowercase version for word filter
 
         // Check for blacklisted words
@@ -53,7 +56,7 @@ public class ChatListener implements Listener {
         }
         // Check for help request
         if (plugin.getConfig().getBoolean("enable-help-reply")) {
-            checkForHelp(event, player, message);
+            checkForHelp(player, message);
         }
     }
     
@@ -66,22 +69,21 @@ public class ChatListener implements Listener {
         ItemStack result = event.getCurrentItem();
         if (result == null || !result.hasItemMeta() || !result.getItemMeta().hasDisplayName()) return;
 
-        String displayName = result.getItemMeta().getDisplayName().toLowerCase();
+        String displayName = Objects.requireNonNull(result.getItemMeta().displayName()).toString().toLowerCase();
         List<String> blacklistedWords = plugin.getConfig().getStringList("blacklisted-words");
 
         for (String word : blacklistedWords) {
             if (displayName.contains(word)) {
                 event.setCancelled(true);
-                player.sendMessage(ChatColor.RED + "You cannot name items with inappropriate words.");
+                player.sendMessage(Component.text("You cannot name items with inappropriate words.", NamedTextColor.RED));
                 logPunishment(player, "Anvil Rename", displayName);
 
                 // Run punishment command
                 String punishmentCommand = plugin.getConfig().getString("punishments.blacklisted-words-command");
                 if (punishmentCommand != null && !punishmentCommand.isEmpty()) {
                     String finalCommand = punishmentCommand.replace("{player}", player.getName());
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand);
-                    });
+                    SchedulerUtil.runGlobal(plugin, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand));
+
                 }
                 return;
             }
@@ -93,22 +95,20 @@ public class ChatListener implements Listener {
         Player player = event.getPlayer();
         List<String> blacklistedWords = plugin.getConfig().getStringList("blacklisted-words");
 
-        for (int i = 0; i < event.getLines().length; i++) {
-            String line = event.getLine(i).toLowerCase();
+        for (int i = 0; i < event.lines().size(); i++) {
+            String line = Objects.requireNonNull(event.line(1)).toString().toLowerCase();
 
             for (String word : blacklistedWords) {
                 if (line.contains(word)) {
                     event.setCancelled(true);
-                    player.sendMessage(ChatColor.RED + "Your sign contains inappropriate language and was not placed.");
+                    player.sendMessage(Component.text("Your sign contains inappropriate language and was not placed.", NamedTextColor.RED));
                     logPunishment(player, "Sign Text", line);
 
                     // Run punishment command
                     String punishmentCommand = plugin.getConfig().getString("punishments.blacklisted-words-command");
                     if (punishmentCommand != null && !punishmentCommand.isEmpty()) {
                         String finalCommand = punishmentCommand.replace("{player}", player.getName());
-                        Bukkit.getScheduler().runTask(plugin, () -> {
-                            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand);
-                        });
+                        SchedulerUtil.runGlobal(plugin, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand));
                     }
                     return;
                 }
@@ -117,7 +117,7 @@ public class ChatListener implements Listener {
     }
 
     
-    private void checkForBlacklistedWords(AsyncPlayerChatEvent event, Player player, String message) {
+    private void checkForBlacklistedWords(AsyncChatEvent event, Player player, String message) {
         // Get blacklisted words from the config
         List<String> blacklistedWords = plugin.getConfig().getStringList("blacklisted-words");
 
@@ -132,15 +132,13 @@ public class ChatListener implements Listener {
                 String punishmentCommand = plugin.getConfig().getString("punishments.blacklisted-words-command");
                 if (punishmentCommand != null && !punishmentCommand.isEmpty()) {
                     String finalCommand = punishmentCommand.replace("{player}", player.getName());
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand);
-                    });
+                    SchedulerUtil.runGlobal(plugin, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand));
                 }
                 return; // Exit after processing blacklisted word
             }
         }
     }
-    private void checkForHelp(AsyncPlayerChatEvent event, Player player, String message) {
+    private void checkForHelp(Player player, String message) {
         // Get help words from the config
         List<String> helpWords = plugin.getConfig().getStringList("help-words");
         
@@ -149,15 +147,15 @@ public class ChatListener implements Listener {
 
         // Check if any word in the message matches a help word
         for (String word : wordsInMessage) {
-            if (helpWords.contains(word.toLowerCase())) { // Ensure case-insensitivity
-                player.sendMessage(ChatColor.AQUA + responseMessage);
+            if (!(responseMessage == null) && !responseMessage.isEmpty() && helpWords.contains(word.toLowerCase())) { // Ensure case-insensitivity
+                player.sendMessage(Component.text(responseMessage, NamedTextColor.AQUA));
                 return; // Exit after sending the message
             }
         }
     }
  
   
-    private void checkForSpam(AsyncPlayerChatEvent event, Player player, UUID playerUUID) {
+    private void checkForSpam(AsyncChatEvent event, Player player, UUID playerUUID) {
         long currentTime = System.currentTimeMillis();
         int spamThreshold = plugin.getConfig().getInt("spam-threshold");
         int spamTimeWindow = plugin.getConfig().getInt("spam-time-window") * 1000; // Convert seconds to milliseconds
@@ -178,35 +176,31 @@ public class ChatListener implements Listener {
             event.setCancelled(true); // Cancel the spam message
 
             // Log punishment to file
-            logPunishment(player, "Spam", event.getMessage());
+            logPunishment(player, "Spam", event.message().toString());
 
             // Fetch and execute the spam punishment command
             String spamCommand = plugin.getConfig().getString("punishments.spam-command");
             if (spamCommand != null && !spamCommand.isEmpty()) {
                 String finalCommand = spamCommand.replace("{player}", player.getName());
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand);
-                });
+                SchedulerUtil.runGlobal(plugin, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand));
             }
 
             messageCount.put(playerUUID, 0); // Reset the spam count after punishment
         }
     }
-    private void checkForExcessiveCaps(AsyncPlayerChatEvent event, Player player, String message) {
+    private void checkForExcessiveCaps(AsyncChatEvent event, Player player, String message) {
         int maxCapsAllowed = plugin.getConfig().getInt("caps-threshold"); // Get the caps threshold from the config
         long capsCount = message.chars().filter(Character::isUpperCase).count(); // Count uppercase letters in the message
 
         // Check if the caps count exceeds the threshold
         if (capsCount > maxCapsAllowed) {
             String modifiedMessage = message.toLowerCase(); // Convert the message to lowercase
-            event.setMessage(modifiedMessage); // Update the event's message with the modified version
+            event.message(Component.text(modifiedMessage));// Update the event's message with the modified version
 
             // Check if notifications are enabled
             if (plugin.getConfig().getBoolean("caps-notification", true)) {
                 // Notify the player about the modification with a default message
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    player.sendMessage(ChatColor.YELLOW + "Your message contained too many capital letters and was modified to lowercase.");
-                });
+                SchedulerUtil.runForPlayer(plugin, player, () -> player.sendMessage(Component.text("Your message contained too many capital letters and was modified to lowercase.", NamedTextColor.YELLOW)));
             }
         }
     }

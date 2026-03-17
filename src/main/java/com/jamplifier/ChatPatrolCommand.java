@@ -1,26 +1,24 @@
 package com.jamplifier;
 
-import org.bukkit.Bukkit;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.ChatColor;
-
-import java.util.List;
-import java.util.UUID;
+import org.jetbrains.annotations.NotNull;
 
 public class ChatPatrolCommand implements CommandExecutor {
 
-    private ChatPatrol plugin;
+    private final ChatPatrol plugin;
 
     public ChatPatrolCommand(ChatPatrol plugin) {
         this.plugin = plugin;
     }
 
     @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+    public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, String[] args) {
     	if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "ChatPatrol Plugin is active!");
+            sender.sendMessage(Component.text("ChatPatrol Plugin is active!", NamedTextColor.AQUA));
 
             // Check the configuration for active features
             boolean wordFilterEnabled = plugin.getConfig().getBoolean("enable-word-filter");
@@ -28,12 +26,12 @@ public class ChatPatrolCommand implements CommandExecutor {
             boolean capsFilterEnabled = plugin.getConfig().getBoolean("enable-caps-filter");
 
             // Display the status of each feature
-            sender.sendMessage(ChatColor.GOLD + "Word Filter: " 
-                    + (wordFilterEnabled ? ChatColor.GREEN + "Enabled" : ChatColor.RED + "Disabled"));
-            sender.sendMessage(ChatColor.GOLD + "Spam Filter: " 
-                    + (spamFilterEnabled ? ChatColor.GREEN + "Enabled" : ChatColor.RED + "Disabled"));
-            sender.sendMessage(ChatColor.GOLD + "Caps Filter: " 
-                    + (capsFilterEnabled ? ChatColor.GREEN + "Enabled" : ChatColor.RED + "Disabled"));
+            sender.sendMessage(Component.text("Word Filter: ", NamedTextColor.GOLD)
+                    .append(Component.text(wordFilterEnabled ? "Enabled" : "Disabled", wordFilterEnabled ? NamedTextColor.GREEN : NamedTextColor.RED)));
+            sender.sendMessage(Component.text("Spam Filter: ", NamedTextColor.GOLD)
+                    .append(Component.text(spamFilterEnabled ? "Enabled" : "Disabled", spamFilterEnabled ? NamedTextColor.GREEN : NamedTextColor.RED)));
+            sender.sendMessage(Component.text("Caps Filter: ", NamedTextColor.GOLD)
+                    .append(Component.text(capsFilterEnabled ? "Enabled" : "Disabled", capsFilterEnabled ? NamedTextColor.GREEN : NamedTextColor.RED)));
 
             return true;
         }
@@ -41,12 +39,12 @@ public class ChatPatrolCommand implements CommandExecutor {
         // Handle "/cp reload" command
         if (args[0].equalsIgnoreCase("reload")) {
             if (!sender.hasPermission("chatpatrol.admin")) {
-                sender.sendMessage(ChatColor.RED + "You don't have permission to use this command.");
+                sender.sendMessage(Component.text("\"You don't have permission to use this command.\", NamedTextColor.RED"));
                 return true;
             }
 
             plugin.reloadChatPatrolConfig();
-            sender.sendMessage(ChatColor.GREEN + "ChatPatrol config reloaded!");
+            sender.sendMessage(Component.text("ChatPatrol config reloaded!", NamedTextColor.GREEN));
             return true;
         }
 
