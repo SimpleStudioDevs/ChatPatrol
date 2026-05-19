@@ -5,7 +5,7 @@
 
     <groupId>com.jamplifier</groupId>
     <artifactId>ChatPatrol</artifactId>
-    <version>2.0.0</version>
+    <version>2.0.1</version>
     <packaging>jar</packaging>
 
     <name>ChatPatrol</name>
@@ -69,7 +69,7 @@
                     <outjar>${project.build.finalName}-2.0.0.jar</outjar>
                     <obfuscate>true</obfuscate>
                     <attach>true</attach>
-                    <attachArtifactClassifier>2.0.0</attachArtifactClassifier>
+                    <attachArtifactClassifier>2.0.1</attachArtifactClassifier>
 
                     <options>
                         <option>-dontshrink</option>
