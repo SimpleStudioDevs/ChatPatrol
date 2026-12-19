@@ -9,7 +9,7 @@ commands:
   chatpatrol:
     aliases: [cp]
     description: Main command for ChatPatrol.
-    usage: "/<command> reload"
+    usage: "/<command> [reload|test <message>]"
 
 permissions:
   chatpatrol.admin:

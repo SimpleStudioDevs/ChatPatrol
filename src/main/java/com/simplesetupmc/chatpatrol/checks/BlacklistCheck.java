@@ -8,6 +8,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 public class BlacklistCheck {
 
     private final ConfigManager configManager;
@@ -21,39 +25,52 @@ public class BlacklistCheck {
     }
 
     public boolean handleChat(AsyncPlayerChatEvent event, Player player, String message) {
-        for (String word : configManager.getBlacklistedWords()) {
-            if (message.contains(word.toLowerCase())) {
-                event.setCancelled(true);
-                logManager.logPunishment(player, "Blacklisted Word", message);
-                punishmentManager.executeCommand(configManager.getBlacklistedWordsCommand(), player);
-                return true;
-            }
-        }
-        return false;
+        if (!containsBlacklistedWord(message)) return false;
+        event.setCancelled(true);
+        logManager.logPunishment(player, "Blacklisted Word", message);
+        punishmentManager.executeCommand(configManager.getBlacklistedWordsCommand(), player);
+        return true;
     }
-    
-    public boolean handleBook(PlayerEditBookEvent event, Player player, String message) {
-        for (String word : configManager.getBlacklistedWords()) {
-            if (message.contains(word.toLowerCase())) {
-                event.setCancelled(true);
-                logManager.logPunishment(player, "Blacklisted Word In Book", message);
-                punishmentManager.executeCommand(configManager.getBlacklistedWordsCommand(), player);
-                return true;
-            }
-        }
 
-        return false;
+    public boolean handleBook(PlayerEditBookEvent event, Player player, String message) {
+        if (!containsBlacklistedWord(message)) return false;
+        event.setCancelled(true);
+        logManager.logPunishment(player, "Blacklisted Word In Book", message);
+        punishmentManager.executeCommand(configManager.getBlacklistedWordsCommand(), player);
+        return true;
     }
 
     public boolean containsBlacklistedWord(String text) {
-        String lowered = text.toLowerCase();
+        return findTrigger(text) != null;
+    }
 
+    public Trigger findTrigger(String text) {
+        String lowered = text.toLowerCase();
         for (String word : configManager.getBlacklistedWords()) {
-            if (lowered.contains(word.toLowerCase())) {
-                return true;
+            String w = word.toLowerCase();
+            if (lowered.contains(w)) {
+                return new Trigger("word", word, w, lowered);
             }
         }
-
-        return false;
+        List<Pattern> patterns = configManager.getBlacklistedPatterns();
+        if (patterns.isEmpty()) return null;
+        for (String variant : TextNormalizer.variants(text)) {
+            for (Pattern pattern : patterns) {
+                Matcher matcher = pattern.matcher(variant);
+                if (matcher.find()) {
+                    return new Trigger("pattern", pattern.pattern(), matcher.group(), variant);
+                }
+            }
+        }
+        String normalized = TextNormalizer.normalize(text);
+        for (Pattern pattern : patterns) {
+            String split = TextNormalizer.findSplitMatch(normalized, pattern);
+            if (split != null) {
+                return new Trigger("pattern (split across words)", pattern.pattern(), split, normalized);
+            }
+        }
+        return null;
     }
+
+    public record Trigger(String type, String entry, String matched, String checkedText) {}
 }

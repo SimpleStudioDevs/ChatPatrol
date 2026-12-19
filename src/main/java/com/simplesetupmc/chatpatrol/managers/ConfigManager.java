@@ -3,25 +3,50 @@ package com.simplesetupmc.chatpatrol.managers;
 import com.simplesetupmc.chatpatrol.MainClass;
 import org.bukkit.configuration.file.FileConfiguration;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public class ConfigManager {
 
     private final MainClass plugin;
+    private final RemoteListManager remoteLists;
+    private volatile List<Pattern> blacklistedPatterns = List.of();
 
     public ConfigManager(MainClass plugin) {
         this.plugin = plugin;
+        this.remoteLists = new RemoteListManager(plugin.getLogger(), "[RemoteLists]", new File(plugin.getDataFolder(), "remote-cache"));
     }
 
     public void load() {
         plugin.saveDefaultConfig();
         migrateAndUpdateConfig();
+        compilePatterns();
     }
 
     public void reload() {
         plugin.reloadConfig();
         migrateAndUpdateConfig();
+        compilePatterns();
+    }
+
+    private void compilePatterns() {
+        FileConfiguration config = plugin.getConfig();
+        blacklistedPatterns = RemoteListManager.compilePatterns(
+                config.getStringList("BLACKLISTED-PATTERNS"), plugin.getLogger(), "BLACKLISTED-PATTERNS");
+        remoteLists.configure(
+                config.getBoolean("REMOTE-LISTS.ENABLED", false),
+                config.getStringList("REMOTE-LISTS.URLS"),
+                config.getInt("REMOTE-LISTS.REFRESH-MINUTES", 30));
+    }
+
+    public void shutdown() {
+        remoteLists.shutdown();
+    }
+
+    public RemoteListManager getRemoteLists() {
+        return remoteLists;
     }
 
     private void migrateAndUpdateConfig() {
@@ -30,6 +55,21 @@ public class ConfigManager {
         // WORD FILTER
         migrateBoolean(config, "enable-word-filter", "ENABLE-WORD-FILTER", true);
         migrateStringList(config, "blacklisted-words", "BLACKLISTED-WORDS", defaultBlacklistedWords());
+        if (!config.contains("BLACKLISTED-PATTERNS")) {
+            config.set("BLACKLISTED-PATTERNS", new ArrayList<String>());
+        }
+        if (!config.contains("WEBHOOK-URL")) {
+            config.set("WEBHOOK-URL", "");
+        }
+        if (!config.contains("REMOTE-LISTS.ENABLED")) {
+            config.set("REMOTE-LISTS.ENABLED", false);
+        }
+        if (!config.contains("REMOTE-LISTS.REFRESH-MINUTES")) {
+            config.set("REMOTE-LISTS.REFRESH-MINUTES", 30);
+        }
+        if (!config.contains("REMOTE-LISTS.URLS")) {
+            config.set("REMOTE-LISTS.URLS", new ArrayList<String>());
+        }
 
         // SPAM FILTER
         migrateBoolean(config, "enable-spam-filter", "ENABLE-SPAM-FILTER", true);
@@ -139,7 +179,27 @@ public class ConfigManager {
     }
 
     public List<String> getBlacklistedWords() {
-        return plugin.getConfig().getStringList("BLACKLISTED-WORDS");
+        List<String> remote = remoteLists.getWords();
+        List<String> local = plugin.getConfig().getStringList("BLACKLISTED-WORDS");
+        if (remote.isEmpty()) return local;
+        List<String> merged = new ArrayList<>(local.size() + remote.size());
+        merged.addAll(local);
+        merged.addAll(remote);
+        return merged;
+    }
+
+    public List<Pattern> getBlacklistedPatterns() {
+        List<Pattern> remote = remoteLists.getPatterns();
+        List<Pattern> local = blacklistedPatterns;
+        if (remote.isEmpty()) return local;
+        List<Pattern> merged = new ArrayList<>(local.size() + remote.size());
+        merged.addAll(local);
+        merged.addAll(remote);
+        return merged;
+    }
+
+    public String getWebhookURL() {
+        return plugin.getConfig().getString("WEBHOOK-URL", "");
     }
 
     public boolean isSpamFilterEnabled() {
